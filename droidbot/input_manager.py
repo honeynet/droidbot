@@ -6,7 +6,6 @@ import time
 from .input_event import EventLog
 from .input_policy import UtgBasedInputPolicy, UtgNaiveSearchPolicy, UtgGreedySearchPolicy, \
                          UtgReplayPolicy, \
-                         ManualPolicy, \
                          POLICY_NAIVE_DFS, POLICY_GREEDY_DFS, \
                          POLICY_NAIVE_BFS, POLICY_GREEDY_BFS, \
                          POLICY_REPLAY, POLICY_MEMORY_GUIDED, POLICY_LLM_GUIDED, \
@@ -64,9 +63,7 @@ class InputManager(object):
         self.profiling_method = profiling_method
 
     def get_input_policy(self, device, app, master):
-        if self.policy_name == POLICY_NONE:
-            input_policy = None
-        elif self.policy_name == POLICY_MONKEY:
+        if self.policy_name in [POLICY_NONE, POLICY_MONKEY, POLICY_MANUAL]:
             input_policy = None
         elif self.policy_name in [POLICY_NAIVE_DFS, POLICY_NAIVE_BFS]:
             input_policy = UtgNaiveSearchPolicy(device, app, self.random_input, self.policy_name)
@@ -80,8 +77,6 @@ class InputManager(object):
             input_policy = LLM_Guided_Policy(device, app, self.random_input)
         elif self.policy_name == POLICY_REPLAY:
             input_policy = UtgReplayPolicy(device, app, self.replay_output)
-        elif self.policy_name == POLICY_MANUAL:
-            input_policy = ManualPolicy(device, app)
         else:
             self.logger.warning("No valid input policy specified. Using policy \"none\".")
             input_policy = None

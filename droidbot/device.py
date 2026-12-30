@@ -613,23 +613,61 @@ class Device(object):
         if re.search(r"(Error)|(Cannot find 'App')", out, re.IGNORECASE | re.MULTILINE):
             raise RuntimeError(out)
 
-    def install_app(self, app):
+    def install_app(self, app, timeout=120):
         """
         install an app to device
         @param app: instance of App
+        @param timeout: maximum seconds to wait for adb install before aborting
         @return:
         """
         assert isinstance(app, App)
         # subprocess.check_call(["adb", "-s", self.serial, "uninstall", app.get_package_name()],
         #                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         package_name = app.get_package_name()
+        if not package_name:
+            raise ValueError("Cannot install app with missing or invalid package name")
         if package_name not in self.adb.get_installed_apps():
             install_cmd = ["adb", "-s", self.serial, "install", "-r"]
             if self.grant_perm and self.get_sdk_version() >= 23:
                 install_cmd.append("-g")
             install_cmd.append(app.app_path)
-            install_p = subprocess.Popen(install_cmd, stdout=subprocess.PIPE)
+            install_p = subprocess.Popen(
+                install_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+            )
+            start_time = time.time()
             while self.connected and package_name not in self.adb.get_installed_apps():
+                retcode = install_p.poll()
+                if retcode is not None:
+                    out, err = install_p.communicate()
+                    combined = ((out or b"") + b"\n" + (err or b"")).decode("utf-8", errors="replace").strip()
+                    if package_name in self.adb.get_installed_apps():
+                        break
+                    if retcode == 0 and "Failure" not in combined:
+                        time.sleep(1)
+                        if package_name in self.adb.get_installed_apps():
+                            break
+                    self.logger.error(
+                        "Failed to install app %s (exit code %s): %s",
+                        package_name,
+                        retcode,
+                        combined,
+                    )
+                    raise RuntimeError(
+                        f"Failed to install app {package_name} (exit code {retcode}): {combined}"
+                    )
+                if timeout is not None and (time.time() - start_time) >= timeout:
+                    install_p.terminate()
+                    try:
+                        install_p.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        install_p.kill()
+                        install_p.wait()
+                    self.logger.error(
+                        "Timed out installing app %s after %ss", package_name, timeout
+                    )
+                    raise TimeoutError(
+                        f"Timed out installing app {package_name} after {timeout}s"
+                    )
                 print("Please wait while installing the app...")
                 time.sleep(2)
             if not self.connected:

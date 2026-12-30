@@ -29,12 +29,21 @@ class App(object):
             from androguard.core.bytecodes.apk import APK
         except ImportError:
             from androguard.core.apk import APK
-        self.apk = APK(self.app_path)
+        try:
+            self.apk = APK(self.app_path)
+        except Exception as exc:
+            raise ValueError(f"Failed to parse APK {self.app_path!r}: {exc}") from exc
+        if callable(getattr(self.apk, "is_valid_APK", None)) and not self.apk.is_valid_APK():
+            raise ValueError(f"Invalid or corrupted APK file: {self.app_path!r}")
         self.package_name = self.apk.get_package()
+        if not self.package_name:
+            raise ValueError(
+                f"Corrupted APK manifest (missing package name): {self.app_path!r}"
+            )
         self.app_name = self.apk.get_app_name()
         self.main_activity = self.apk.get_main_activity()
-        self.permissions = self.apk.get_permissions()
-        self.activities = self.apk.get_activities()
+        self.permissions = self.apk.get_permissions() or []
+        self.activities = self.apk.get_activities() or []
         self.possible_broadcasts = self.get_possible_broadcasts()
         self.dumpsys_main_activity = None
         self.hashes = self.get_hashes()
@@ -90,7 +99,7 @@ class App(object):
 
     def get_possible_broadcasts(self):
         possible_broadcasts = set()
-        for receiver in self.apk.get_receivers():
+        for receiver in (self.apk.get_receivers() or []):
             intent_filters = self.apk.get_intent_filters('receiver', receiver)
             actions = intent_filters['action'] if 'action' in intent_filters else []
             categories = intent_filters['category'] if 'category' in intent_filters else []

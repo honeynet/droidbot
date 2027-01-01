@@ -184,12 +184,12 @@ class DroidBot(object):
             self.droidbox.stop()
         if self.device:
             self.device.disconnect()
-        if not self.keep_env:
-            self.device.tear_down()
-        if not self.keep_app:
-            self.device.uninstall_app(self.app)
-        if hasattr(self.input_manager.policy, "master") and \
-           self.input_manager.policy.master:
+            if not self.keep_env:
+                self.device.tear_down()
+            if self.app and not self.keep_app:
+                self.device.uninstall_app(self.app)
+        if self.input_manager and hasattr(self.input_manager.policy, "master") and \
+           self.input_manager.policy.master and self.device:
             import xmlrpc.client
             proxy = xmlrpc.client.ServerProxy(self.input_manager.policy.master)
             proxy.stop_worker(self.device.serial)
